@@ -1,6 +1,6 @@
 import { useState, useEffect, type FormEvent } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { AlertCircle, Eye, EyeOff, Github, LoaderCircle } from "lucide-react";
+import { AlertCircle, Eye, EyeOff, LoaderCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Button, Input } from "@/components/primitives";
 import { PasswordStrengthIndicator } from "./password-strength";
@@ -164,12 +164,6 @@ export function AuthForm({
     window.location.href = `${origin}/auth/google`;
   }
 
-  function continueWithGithub() {
-    sessionStorage.setItem(STORAGE_KEYS.AUTH_NEXT, destination);
-    const origin = getApiOrigin();
-    window.location.href = `${origin}/api/v1/github/auth`;
-  }
-
   const isRegister = mode === "register";
   return (
     <AuthShell
@@ -190,16 +184,6 @@ export function AuthForm({
         disabled={busy}
       >
         <span className="font-semibold">G</span> Continue with Google
-      </Button>
-      <Button
-        type="button"
-        variant="outline"
-        className="mt-2 w-full"
-        onClick={continueWithGithub}
-        disabled={busy}
-      >
-        <Github className="size-4" aria-hidden="true" />
-        Continue with GitHub
       </Button>
       <div className="my-6 flex items-center gap-3 text-[10px] uppercase text-muted-foreground">
         <span className="h-px flex-1 bg-border" />
