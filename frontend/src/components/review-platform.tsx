@@ -5321,8 +5321,7 @@ function Rules({ onNavigateToView }: { onNavigateToView: (view: View) => void })
     isPersonalScope && personalRulesAllowed,
   );
   const rules = useMemo<RuleEditorItem[]>(
-    () =>
-      isPersonalScope ? (personalRulesQuery.data ?? []) : (companyRulesQuery.data ?? []),
+    () => (isPersonalScope ? (personalRulesQuery.data ?? []) : (companyRulesQuery.data ?? [])),
     [companyRulesQuery.data, isPersonalScope, personalRulesQuery.data],
   );
   const isLoading = isPersonalScope
