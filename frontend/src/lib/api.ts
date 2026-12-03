@@ -494,12 +494,18 @@ export async function forgotPassword(
   });
 }
 
+export interface SubmitFeedbackResponse {
+  success: boolean;
+  message: string;
+  emailNotificationSent?: boolean;
+}
+
 export async function submitFeedback(input: {
   category: "general" | "bug" | "feature";
   email?: string;
   message: string;
-}): Promise<{ success: boolean; message: string }> {
-  return request<{ success: boolean; message: string }>("/feedback", {
+}): Promise<SubmitFeedbackResponse> {
+  return request<SubmitFeedbackResponse>("/feedback", {
     method: "POST",
     body: JSON.stringify(input),
   });
@@ -726,10 +732,14 @@ export async function deleteCompanyRule(id: string): Promise<{ id: string; delet
   });
 }
 
-export function useCompanyRulesQuery(params?: { category?: string; enabled?: boolean }) {
+export function useCompanyRulesQuery(
+  params?: { category?: string; enabled?: boolean },
+  enabled = true,
+) {
   return useQuery({
     queryKey: ["company-rules", params],
     queryFn: () => listCompanyRules(params),
+    enabled,
   });
 }
 
@@ -770,6 +780,115 @@ export function useDeleteCompanyRuleMutation() {
     mutationFn: (id: string) => deleteCompanyRule(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["company-rules"] });
+    },
+  });
+}
+
+export interface PersonalRuleItem {
+  _id: string;
+  name: string;
+  category: CompanyRuleItem["category"];
+  description: string;
+  ruleText: string;
+  severity: CompanyRuleItem["severity"];
+  enabled: boolean;
+  ownerId: string;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type CreatePersonalRuleInput = CreateCompanyRuleInput;
+export type UpdatePersonalRuleInput = UpdateCompanyRuleInput;
+
+export async function listPersonalRules(params?: {
+  category?: string;
+  enabled?: boolean;
+}): Promise<PersonalRuleItem[]> {
+  const query = new URLSearchParams();
+  if (params?.category && params.category !== "all") query.set("category", params.category);
+  if (params?.enabled !== undefined) query.set("enabled", String(params.enabled));
+  const qs = query.toString();
+  return request<PersonalRuleItem[]>(`/api/user-rules${qs ? `?${qs}` : ""}`);
+}
+
+export async function createPersonalRule(data: CreatePersonalRuleInput): Promise<PersonalRuleItem> {
+  return request<PersonalRuleItem>("/api/user-rules", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+}
+
+export async function updatePersonalRule(
+  id: string,
+  data: UpdatePersonalRuleInput,
+): Promise<PersonalRuleItem> {
+  return request<PersonalRuleItem>(`/api/user-rules/${id}`, {
+    method: "PUT",
+    body: JSON.stringify(data),
+  });
+}
+
+export async function togglePersonalRule(id: string): Promise<PersonalRuleItem> {
+  return request<PersonalRuleItem>(`/api/user-rules/${id}/toggle`, {
+    method: "PATCH",
+  });
+}
+
+export async function deletePersonalRule(id: string): Promise<{ id: string; deleted: boolean }> {
+  return request<{ id: string; deleted: boolean }>(`/api/user-rules/${id}`, {
+    method: "DELETE",
+  });
+}
+
+export function usePersonalRulesQuery(
+  params?: { category?: string; enabled?: boolean },
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: ["personal-rules", params],
+    queryFn: () => listPersonalRules(params),
+    enabled,
+  });
+}
+
+export function useCreatePersonalRuleMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: CreatePersonalRuleInput) => createPersonalRule(data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["personal-rules"] });
+    },
+  });
+}
+
+export function useUpdatePersonalRuleMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, data }: { id: string; data: UpdatePersonalRuleInput }) =>
+      updatePersonalRule(id, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["personal-rules"] });
+    },
+  });
+}
+
+export function useTogglePersonalRuleMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => togglePersonalRule(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["personal-rules"] });
+    },
+  });
+}
+
+export function useDeletePersonalRuleMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => deletePersonalRule(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["personal-rules"] });
     },
   });
 }
@@ -845,6 +964,10 @@ export interface AdminSystemEvent {
   icon: "rev" | "usr" | "co" | "pay" | "up";
 }
 
+export interface AdminActivityResponse {
+  events: AdminSystemEvent[];
+}
+
 export interface AdminActivityMonth {
   month: string;
   count: number;
@@ -882,6 +1005,44 @@ export interface AdminCompaniesResponse {
   total: number;
 }
 
+export interface AdminFeedbackItem {
+  id: string;
+  userId: string | null;
+  userName: string;
+  email: string;
+  category: "general" | "bug" | "feature";
+  message: string;
+  createdAt: string;
+}
+
+export interface AdminFeedbackResponse {
+  feedback: AdminFeedbackItem[];
+  total: number;
+}
+
+export interface AdminPaymentItem {
+  id: string;
+  userId: string | null;
+  customerName: string | null;
+  customerEmail: string | null;
+  plan: "pro" | "enterprise";
+  amount: number;
+  currency: string;
+  status: "pending" | "paid" | "failed";
+  txRef: string;
+  chapaReference: string | null;
+  createdAt: string;
+  verifiedAt: string | null;
+}
+
+export interface AdminPaymentsResponse {
+  payments: AdminPaymentItem[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
 export interface AdminUserItem {
   id: string;
   _id?: string;
@@ -906,8 +1067,27 @@ export async function getAdminStats(): Promise<AdminStatsResponse> {
   return request<AdminStatsResponse>("/api/admin/stats");
 }
 
+export async function listAdminActivity(): Promise<AdminActivityResponse> {
+  return request<AdminActivityResponse>("/api/admin/activity");
+}
+
 export async function listAdminCompanies(): Promise<AdminCompaniesResponse> {
   return request<AdminCompaniesResponse>("/api/admin/companies");
+}
+
+export async function listAdminFeedback(): Promise<AdminFeedbackResponse> {
+  return request<AdminFeedbackResponse>("/api/admin/feedback");
+}
+
+export async function listAdminPayments(params?: {
+  page?: number;
+  limit?: number;
+}): Promise<AdminPaymentsResponse> {
+  const query = new URLSearchParams();
+  if (params?.page) query.set("page", String(params.page));
+  if (params?.limit) query.set("limit", String(params.limit));
+  const qs = query.toString();
+  return request<AdminPaymentsResponse>(`/api/admin/payments${qs ? `?${qs}` : ""}`);
 }
 
 export async function listAdminUsers(params?: {
@@ -949,10 +1129,34 @@ export function useAdminStatsQuery() {
   });
 }
 
+export function useAdminActivityQuery() {
+  return useQuery({
+    queryKey: ["admin-activity"],
+    queryFn: listAdminActivity,
+    refetchInterval: 10000,
+  });
+}
+
 export function useAdminCompaniesQuery() {
   return useQuery({
     queryKey: ["admin-companies"],
     queryFn: listAdminCompanies,
+    refetchInterval: 10000,
+  });
+}
+
+export function useAdminFeedbackQuery() {
+  return useQuery({
+    queryKey: ["admin-feedback"],
+    queryFn: listAdminFeedback,
+    refetchInterval: 10000,
+  });
+}
+
+export function useAdminPaymentsQuery(params?: { page?: number; limit?: number }) {
+  return useQuery({
+    queryKey: ["admin-payments", params?.page ?? 1, params?.limit ?? 25],
+    queryFn: () => listAdminPayments(params),
     refetchInterval: 10000,
   });
 }

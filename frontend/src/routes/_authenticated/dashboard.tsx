@@ -1,8 +1,8 @@
 import { lazy, Suspense, useEffect } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Outlet, useLocation } from "@tanstack/react-router";
 import { LoaderCircle } from "lucide-react";
 import { useAuthStore, normalizeRole } from "@/lib/auth-store";
-import { useReviewStore } from "@/lib/review-store";
+import { isView, useReviewStore } from "@/lib/review-store";
 
 const ReviewPlatform = lazy(() =>
   import("@/components/review-platform").then((module) => ({
@@ -30,7 +30,9 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
 function DashboardRoute() {
   const { user } = Route.useRouteContext();
   const authUser = useAuthStore((s) => s.user) || user;
+  const pathname = useLocation({ select: (location) => location.pathname });
   const setRole = useReviewStore((s) => s.setRole);
+  const setView = useReviewStore((s) => s.setView);
   const setUserName = useReviewStore((s) => s.setUserName);
   const setUserEmail = useReviewStore((s) => s.setUserEmail);
 
@@ -39,18 +41,23 @@ function DashboardRoute() {
       if (authUser.name) setUserName(authUser.name);
       if (authUser.email) setUserEmail(authUser.email);
       if (authUser.role) setRole(normalizeRole(authUser.role));
+      const section = pathname.split("/")[2];
+      if (section && isView(section)) setView(section);
     }
-  }, [authUser, setRole, setUserName, setUserEmail]);
+  }, [authUser, pathname, setRole, setView, setUserName, setUserEmail]);
 
   return (
-    <Suspense
-      fallback={
-        <div className="grid min-h-screen place-items-center bg-background">
-          <LoaderCircle className="size-8 animate-spin text-primary" />
-        </div>
-      }
-    >
-      <ReviewPlatform />
-    </Suspense>
+    <>
+      <Suspense
+        fallback={
+          <div className="grid min-h-screen place-items-center bg-background">
+            <LoaderCircle className="size-8 animate-spin text-primary" />
+          </div>
+        }
+      >
+        <ReviewPlatform />
+      </Suspense>
+      <Outlet />
+    </>
   );
 }

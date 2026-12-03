@@ -36,6 +36,15 @@ export async function getStats(req, res, next) {
   }
 }
 
+export async function listActivity(req, res, next) {
+  try {
+    const data = await adminService.getPlatformActivity();
+    res.status(200).json({ success: true, data });
+  } catch (err) {
+    handleError(err, res, next);
+  }
+}
+
 export async function listUsers(req, res, next) {
   try {
     const data = await adminService.listUsers(req.query);
@@ -67,6 +76,24 @@ export async function toggleUserStatus(req, res, next) {
 export async function listCompanies(req, res, next) {
   try {
     const data = await adminService.listCompanies();
+    res.status(200).json({ success: true, data });
+  } catch (err) {
+    handleError(err, res, next);
+  }
+}
+
+export async function listFeedback(req, res, next) {
+  try {
+    const data = await adminService.listFeedback();
+    res.status(200).json({ success: true, data });
+  } catch (err) {
+    handleError(err, res, next);
+  }
+}
+
+export async function listPayments(req, res, next) {
+  try {
+    const data = await adminService.listPayments(req.query);
     res.status(200).json({ success: true, data });
   } catch (err) {
     handleError(err, res, next);

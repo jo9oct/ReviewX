@@ -26,6 +26,18 @@ export async function findByReviewId(reviewId) {
   return Finding.find({ reviewId }).sort({ createdAt: 1 }).lean();
 }
 
+export async function findMatching(filter, limit = 10) {
+  return Finding.find(filter)
+    .populate("reviewId", "fileName sourceType")
+    .sort({ createdAt: -1 })
+    .limit(limit)
+    .lean();
+}
+
+export async function countMatching(filter) {
+  return Finding.countDocuments(filter);
+}
+
 export async function findOpenFindings(limit = 20, reviewIds = null) {
   const query = { status: { $ne: 'resolved' } };
   if (Array.isArray(reviewIds)) {
@@ -78,6 +90,8 @@ export const findingRepository = Object.freeze({
   createMany,
   findById,
   findByReviewId,
+  findMatching,
+  countMatching,
   findOpenFindings,
   countFindings,
   findByFingerprint,

@@ -51,6 +51,34 @@ export async function findOrCreateFreeByUserId(
     .exec();
 }
 
+export async function findOrCreateEnterpriseByUserId(
+  userId,
+) {
+  return Subscription.findOneAndUpdate(
+    {
+      userId,
+    },
+    {
+      $set: {
+        plan: 'enterprise',
+        status: 'active',
+        expiresAt: null,
+      },
+      $setOnInsert: {
+        userId,
+        startedAt: new Date(),
+      },
+    },
+    {
+      upsert: true,
+      new: true,
+      runValidators: true,
+    },
+  )
+    .lean()
+    .exec();
+}
+
 export async function updateByUserId(
   userId,
   updates,

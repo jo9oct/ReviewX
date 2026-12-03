@@ -83,6 +83,10 @@ paymentSchema.index({
 });
 
 paymentSchema.index({
+  createdAt: -1,
+});
+
+paymentSchema.index({
   status: 1,
   createdAt: -1,
 });

@@ -25,6 +25,7 @@ function createToken(userId, role) {
 test("Company Rules API integration tests", async (t) => {
   let server;
   let baseUrl;
+  let versionedBaseUrl;
 
   const companyA = new mongoose.Types.ObjectId();
   const companyB = new mongoose.Types.ObjectId();
@@ -46,6 +47,7 @@ test("Company Rules API integration tests", async (t) => {
 
     server = await startTestServer();
     baseUrl = `http://127.0.0.1:${server.address().port}/api/company-rules`;
+    versionedBaseUrl = `http://127.0.0.1:${server.address().port}/api/v1/company-rules`;
 
     // Create test users in DB so authenticate middleware finds them
     adminA = await User.create({
@@ -123,6 +125,14 @@ test("Company Rules API integration tests", async (t) => {
     const bodyAdmin = await resAdmin.json();
     assert.equal(bodyAdmin.success, true);
     assert.ok(bodyAdmin.data.some((r) => r._id === createdRuleId));
+
+    const resVersioned = await fetch(versionedBaseUrl, {
+      headers: { Authorization: `Bearer ${tokenAdminA}` },
+    });
+    assert.equal(resVersioned.status, 200);
+    const bodyVersioned = await resVersioned.json();
+    assert.equal(bodyVersioned.success, true);
+    assert.ok(bodyVersioned.data.some((r) => r._id === createdRuleId));
 
     // Member A can also view rules
     const resMember = await fetch(baseUrl, {

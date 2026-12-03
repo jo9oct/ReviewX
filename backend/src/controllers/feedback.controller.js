@@ -1,4 +1,5 @@
 import { sendFeedbackEmail } from "../email/emails.js";
+import { Feedback } from "../database/models/feedback.model.js";
 import { sanitizeObject } from "../utils/sanitize.utils.js";
 import { feedbackSchema } from "../validation/feedback.validation.js";
 
@@ -12,16 +13,34 @@ export const submitFeedback = async (req, res) => {
   }
 
   try {
-    await sendFeedbackEmail(value);
-    return res.status(200).json({
-      success: true,
-      message: "Thank you. Your feedback has been sent.",
+    await Feedback.create({
+      userId: req.user?._id ?? null,
+      userName: req.user?.name || req.user?.userName || "",
+      email: value.email || req.user?.email || "",
+      category: value.category,
+      message: value.message,
     });
   } catch (error) {
-    console.error("Feedback email failed.", error.code || "EMAIL_ERROR");
-    return res.status(502).json({
+    console.error("Feedback save failed.", error.code || "FEEDBACK_SAVE_ERROR");
+    return res.status(500).json({
       success: false,
-      message: "Feedback could not be sent right now. Please try again later.",
+      message: "Feedback could not be saved right now. Please try again later.",
     });
   }
+
+  let emailNotificationSent = true;
+  try {
+    await sendFeedbackEmail(value);
+  } catch (error) {
+    console.error("Feedback email failed.", error.code || "EMAIL_ERROR");
+    emailNotificationSent = false;
+  }
+
+  return res.status(200).json({
+    success: true,
+    message: emailNotificationSent
+      ? "Thank you. Your feedback has been sent."
+      : "Your feedback was saved, but the notification email could not be sent.",
+    emailNotificationSent,
+  });
 };

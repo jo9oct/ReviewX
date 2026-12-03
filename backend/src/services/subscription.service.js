@@ -1,6 +1,7 @@
 // STATUS: UPDATED
 
 import * as subscriptionRepo from '../database/repositories/subscription.repositories.js';
+import * as userRepo from '../database/repositories/user.repository.js';
 
 import { ApiError } from '../utils/ApiError.js';
 
@@ -16,6 +17,16 @@ const STATUSES = {
   CANCELLED: 'cancelled',
 };
 
+async function findOrCreateSubscriptionForUser(userId) {
+  const user = await userRepo.findById(userId);
+
+  if (user?.role === 'platform_admin') {
+    return subscriptionRepo.findOrCreateEnterpriseByUserId(userId);
+  }
+
+  return subscriptionRepo.findOrCreateFreeByUserId(userId);
+}
+
 export async function createFreeSubscription(
   userId,
 ) {
@@ -25,9 +36,7 @@ export async function createFreeSubscription(
     );
   }
 
-  return subscriptionRepo.findOrCreateFreeByUserId(
-    userId,
-  );
+  return findOrCreateSubscriptionForUser(userId);
 }
 
 export async function getSubscription(
@@ -39,9 +48,7 @@ export async function getSubscription(
     );
   }
 
-  return subscriptionRepo.findOrCreateFreeByUserId(
-    userId,
-  );
+  return findOrCreateSubscriptionForUser(userId);
 }
 
 export async function updateSubscription(

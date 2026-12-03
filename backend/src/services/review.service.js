@@ -41,6 +41,10 @@ import {
 } from '../database/repositories/finding.repository.js';
 
 import {
+  getEnabledUserRulesForReview,
+} from './userRules.service.js';
+
+import {
   evidenceRepository,
 } from '../database/repositories/evidence.repository.js';
 
@@ -1374,6 +1378,10 @@ const executeReview = async ({
     const access =
       getAccessContext();
 
+    const personalRules = await getEnabledUserRulesForReview(
+      review.ownerId || review.user,
+    );
+
     const options =
       buildEffectiveReviewOptions(
         storedOptions,
@@ -1397,6 +1405,8 @@ const executeReview = async ({
 
         projectId:
           review.projectId,
+
+        personalRules,
 
         options,
 
@@ -1829,6 +1839,72 @@ const getReviewResponse = async (
   };
 };
 
+const searchReviewFindings = async (
+  ownerId,
+  query,
+  requestedLimit,
+) => {
+  const normalizedOwnerId = normalizeOwnerId(ownerId);
+  const normalizedQuery = typeof query === 'string' ? query.trim() : '';
+
+  if (normalizedQuery.length < 2 || normalizedQuery.length > 100) {
+    throw new AppError({
+      code: 'INVALID_FINDING_SEARCH',
+      message: 'Search text must be between 2 and 100 characters.',
+      statusCode: 400,
+    });
+  }
+
+  const parsedLimit = Number.parseInt(String(requestedLimit ?? ''), 10);
+  const limit = Number.isInteger(parsedLimit)
+    ? Math.min(Math.max(parsedLimit, 1), 20)
+    : 10;
+  const reviewIds = await reviewRepository.findIds({
+    ownerId: normalizedOwnerId,
+    status: 'completed',
+  });
+
+  if (reviewIds.length === 0) {
+    return { results: [], total: 0 };
+  }
+
+  const escapedQuery = normalizedQuery.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const expression = new RegExp(escapedQuery, 'i');
+  const filter = {
+    reviewId: { $in: reviewIds },
+    $or: [
+      { title: expression },
+      { description: expression },
+      { ruleId: expression },
+      { filePath: expression },
+    ],
+  };
+  const [findings, total] = await Promise.all([
+    findingRepository.findMatching(filter, limit),
+    findingRepository.countMatching(filter),
+  ]);
+
+  return {
+    results: findings.map((finding) => {
+      const review = finding.reviewId;
+      return {
+        id: finding._id.toString(),
+        reviewId: review?._id?.toString() || null,
+        reviewName: review?.fileName || review?.sourceType || 'Code review',
+        title: finding.title,
+        description: finding.description,
+        ruleId: finding.ruleId,
+        severity: finding.severity,
+        category: finding.category,
+        status: finding.status,
+        filePath: finding.filePath,
+        lineStart: finding.lineStart,
+      };
+    }),
+    total,
+  };
+};
+
 const createReviewResponse =
   async (
     payload,
@@ -2040,4 +2116,5 @@ export {
   executeReview,
   queueReviewExecution,
   getReviewResponse,
+  searchReviewFindings,
 };

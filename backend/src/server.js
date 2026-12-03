@@ -24,6 +24,12 @@ import {
 
 import authRoutes from './routes/auth.routes.js';
 
+import adminRoutes from './routes/admin.routes.js';
+
+import companyRulesRoutes from './routes/companyRules.routes.js';
+
+import userRulesRoutes from './routes/userRules.routes.js';
+
 import feedbackRoutes from './routes/feedback.routes.js';
 
 import googleAuthRoutes from './routes/google-auth.routes.js';
@@ -149,6 +155,36 @@ app.use(
 app.use(
   '/api/v1/feedback',
   feedbackRoutes,
+);
+
+app.use(
+  '/api/v1/company-rules',
+  companyRulesRoutes,
+);
+
+app.use(
+  '/api/company-rules',
+  companyRulesRoutes,
+);
+
+app.use(
+  '/api/v1/user-rules',
+  userRulesRoutes,
+);
+
+app.use(
+  '/api/user-rules',
+  userRulesRoutes,
+);
+
+app.use(
+  '/api/v1/admin',
+  adminRoutes,
+);
+
+app.use(
+  '/api/admin',
+  adminRoutes,
 );
 
 /*

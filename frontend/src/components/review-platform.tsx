@@ -1,4 +1,5 @@
 import { toast } from "sonner";
+import { useNavigate } from "@tanstack/react-router";
 import {
   ApiClientError,
   type ReviewResult,
@@ -10,7 +11,13 @@ import {
   useToggleCompanyRuleMutation,
   useDeleteCompanyRuleMutation,
   type CompanyRuleItem,
+  usePersonalRulesQuery,
+  useCreatePersonalRuleMutation,
+  useUpdatePersonalRuleMutation,
+  useTogglePersonalRuleMutation,
+  useDeletePersonalRuleMutation,
   useAdminStatsQuery,
+  useAdminActivityQuery,
   useAdminUsersQuery,
   useUpdateAdminUserRoleMutation,
   useToggleAdminUserStatusMutation,
@@ -18,6 +25,8 @@ import {
   type AdminSystemEvent,
   useAdminCompaniesQuery,
   type AdminCompanyItem,
+  useAdminFeedbackQuery,
+  useAdminPaymentsQuery,
   useCompanyMembersQuery,
   useInviteCompanyMemberMutation,
   type CompanyMember,
@@ -58,6 +67,7 @@ import {
   LayoutDashboard,
   LoaderCircle,
   Menu,
+  MessageSquare,
   Moon,
   MoreHorizontal,
   Plus,
@@ -109,6 +119,8 @@ import {
   listProjects,
   listAllReviews,
   getReview as getReviewDetails,
+  useReviewFindingsSearchQuery,
+  type ReviewFindingSearchResult,
   useDashboardMetricsQuery,
   useReviewsQuery,
   useSubscriptionQuery,
@@ -364,6 +376,124 @@ function useDebouncedValue<T>(value: T, delay: number): T {
   return debouncedValue;
 }
 
+function FindingsSearch({
+  onSelect,
+}: {
+  onSelect: (finding: ReviewFindingSearchResult) => void | Promise<void>;
+}) {
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const normalizedQuery = query.trim();
+  const debouncedQuery = useDebouncedValue(normalizedQuery, 250);
+  const searchQuery = useReviewFindingsSearchQuery(debouncedQuery);
+  const isCurrentQuery = normalizedQuery === debouncedQuery;
+
+  useEffect(() => {
+    const handleShortcut = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        inputRef.current?.focus();
+        setOpen(true);
+      }
+    };
+
+    window.addEventListener("keydown", handleShortcut);
+    return () => window.removeEventListener("keydown", handleShortcut);
+  }, []);
+
+  return (
+    <div
+      className="relative hidden w-56 md:block"
+      onBlur={(event) => {
+        const nextTarget = event.relatedTarget;
+        if (!(nextTarget instanceof Node) || !event.currentTarget.contains(nextTarget)) {
+          setOpen(false);
+        }
+      }}
+    >
+      <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+      <Input
+        ref={inputRef}
+        type="search"
+        value={query}
+        maxLength={100}
+        autoComplete="off"
+        aria-label="Search findings"
+        aria-expanded={open}
+        aria-controls="finding-search-results"
+        placeholder="Search findings…"
+        className="h-8 pl-8 pr-16 text-xs"
+        onChange={(event) => {
+          setQuery(event.target.value);
+          setOpen(true);
+        }}
+        onFocus={() => setOpen(true)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            setOpen(false);
+            inputRef.current?.blur();
+          }
+        }}
+      />
+      <kbd className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded border border-border px-1 font-mono text-[9px] text-muted-foreground">
+        Ctrl/⌘ K
+      </kbd>
+      {open && normalizedQuery.length > 0 && (
+        <div
+          id="finding-search-results"
+          role="listbox"
+          aria-label="Finding search results"
+          className="absolute right-0 top-full z-50 mt-2 max-h-80 w-80 overflow-y-auto rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-lg"
+        >
+          {normalizedQuery.length < 2 ? (
+            <p className="px-3 py-2 text-xs text-muted-foreground">Enter at least 2 characters.</p>
+          ) : !isCurrentQuery || searchQuery.isLoading || searchQuery.isFetching ? (
+            <p className="px-3 py-2 text-xs text-muted-foreground">Searching findings…</p>
+          ) : searchQuery.isError ? (
+            <p className="px-3 py-2 text-xs text-destructive">
+              {searchQuery.error instanceof Error
+                ? searchQuery.error.message
+                : "Unable to search findings."}
+            </p>
+          ) : searchQuery.data?.results.length ? (
+            <>
+              {searchQuery.data.results.map((finding) => (
+                <button
+                  key={finding.id}
+                  type="button"
+                  role="option"
+                  aria-selected="false"
+                  className="block w-full rounded px-3 py-2 text-left hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => {
+                    setOpen(false);
+                    setQuery("");
+                    void onSelect(finding);
+                  }}
+                >
+                  <span className="block truncate text-xs font-medium">{finding.title}</span>
+                  <span className="block truncate font-mono text-[10px] text-muted-foreground">
+                    {finding.filePath || finding.reviewName}
+                    {finding.lineStart ? `:${finding.lineStart}` : ""}
+                  </span>
+                </button>
+              ))}
+              {searchQuery.data.total > searchQuery.data.results.length && (
+                <p className="px-3 py-2 text-[10px] text-muted-foreground">
+                  Showing {searchQuery.data.results.length} of {searchQuery.data.total} findings
+                </p>
+              )}
+            </>
+          ) : (
+            <p className="px-3 py-2 text-xs text-muted-foreground">No matching findings.</p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 const severityClass: Record<Severity, string> = {
   CRITICAL: "severity-critical",
   HIGH: "severity-high",
@@ -422,6 +552,7 @@ const roleNav: Record<Role, NavGroup[]> = {
         { view: "new", label: "New review", icon: Plus },
         { view: "dashboard", label: "Dashboard", icon: LayoutDashboard },
         { view: "history", label: "My reviews", icon: History },
+        { view: "rules", label: "Rules engine", icon: ShieldCheck },
         { view: "integrations", label: "Integrations", icon: Github },
         { view: "schedules", label: "Schedules", icon: Clock3 },
         { view: "billing", label: "Upgrade plan", icon: CreditCard },
@@ -453,6 +584,7 @@ const roleNav: Record<Role, NavGroup[]> = {
       section: "Platform",
       items: [
         { view: "admin", label: "Overview", icon: Activity },
+        { view: "feedback", label: "Feedback", icon: MessageSquare },
         { view: "users", label: "Users", icon: Users },
         { view: "companies", label: "Companies", icon: Building2 },
         { view: "payments", label: "Payments", icon: CircleDollarSign },
@@ -481,6 +613,18 @@ export function ReviewPlatform() {
       userEmail: state.userEmail,
     })),
   );
+  const navigate = useNavigate();
+  const navigateToView = useCallback(
+    (nextView: View) => {
+      setView(nextView);
+      if (nextView === "dashboard") {
+        void navigate({ to: "/dashboard" });
+      } else {
+        void navigate({ to: "/dashboard/$section", params: { section: nextView } });
+      }
+    },
+    [navigate, setView],
+  );
   const [mobileNav, setMobileNav] = useState(false);
   const user = useAuthStore((state) => state.user);
   const subscriptionQuery = useSubscriptionQuery(user?.id);
@@ -488,6 +632,25 @@ export function ReviewPlatform() {
   const setSubscriptionTier = useReviewStore((state) => state.setSubscriptionTier);
   const activeReviewId = useReviewStore((state) => state.activeReviewId);
   const setActiveReview = useReviewStore((state) => state.setActiveReview);
+  const handleSearchFindingSelect = useCallback(
+    async (finding: ReviewFindingSearchResult) => {
+      try {
+        const details = await getReviewDetails(finding.reviewId);
+        const matchingFinding = details.findings.some(
+          (item) => String(item._id ?? item.id ?? "") === finding.id,
+        );
+        if (!matchingFinding) {
+          throw new Error("This finding is no longer available.");
+        }
+        setActiveReview(toUiReviewResult(details));
+        useReviewStore.getState().setSelectedFinding(finding.id);
+        navigateToView("finding");
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "Unable to open finding.");
+      }
+    },
+    [navigateToView, setActiveReview],
+  );
   const setActiveReviewStatus = useReviewStore((state) => state.setActiveReviewStatus);
   const setAnalyzing = useReviewStore((state) => state.setAnalyzing);
   const setApiResponse = useReviewStore((state) => state.setApiResponse);
@@ -579,11 +742,12 @@ export function ReviewPlatform() {
     finding: "Finding detail",
     dashboard: role === "company" ? "Company dashboard" : "Dashboard",
     history: role === "member" ? "My reviews" : "Review history",
-    rules: "Company rules",
+    rules: role === "member" ? "Personal rules" : "Company rules",
     company: "Members",
     billing: role === "member" ? "Upgrade plan" : "Plans & billing",
     profile: "Profile",
     admin: "Platform overview",
+    feedback: "User feedback",
     users: "Users",
     companies: "Companies",
     payments: "Payments",
@@ -631,7 +795,7 @@ export function ReviewPlatform() {
                   <button
                     key={item.view}
                     onClick={() => {
-                      setView(item.view);
+                      navigateToView(item.view);
                       setMobileNav(false);
                     }}
                     className={cn(
@@ -652,7 +816,7 @@ export function ReviewPlatform() {
         </nav>
         <div className="absolute inset-x-0 bottom-0 flex items-center border-t border-border p-3 gap-1">
           <button
-            onClick={() => setView("profile")}
+            onClick={() => navigateToView("profile")}
             className="flex flex-1 items-center gap-2 rounded p-2 hover:bg-accent min-w-0"
           >
             <div className="grid size-7 shrink-0 place-items-center rounded-full bg-primary text-[10px] font-semibold text-primary-foreground">
@@ -714,15 +878,11 @@ export function ReviewPlatform() {
                 ? "Loading plan…"
                 : subscriptionQuery.isError
                   ? "Plan unavailable"
-                  : `${subscriptionTier} plan`}
+                  : role === "platform"
+                    ? "Platform Admin"
+                    : `${subscriptionTier} plan`}
             </span>
-            <button className="hidden h-8 w-56 items-center gap-2 rounded border border-border bg-surface px-2 text-xs text-muted-foreground md:flex">
-              <Search className="size-3.5" />
-              Search findings…
-              <kbd className="ml-auto rounded border border-border px-1 font-mono text-[9px]">
-                ⌘K
-              </kbd>
-            </button>
+            <FindingsSearch onSelect={handleSearchFindingSelect} />
             <Button variant="ghost" size="icon" title="Notifications">
               <Bell />
             </Button>
@@ -735,11 +895,12 @@ export function ReviewPlatform() {
           {view === "finding" && <FindingDetail />}
           {view === "dashboard" && (role === "company" ? <CompanyDashboard /> : <Dashboard />)}
           {view === "history" && <HistoryView />}
-          {view === "rules" && <Rules />}
+          {view === "rules" && <Rules onNavigateToView={navigateToView} />}
           {view === "company" && <Company />}
           {view === "billing" && <Billing />}
           {view === "profile" && <Profile />}
           {view === "admin" && <Admin />}
+          {view === "feedback" && <FeedbackView />}
           {view === "users" && <UsersView />}
           {view === "companies" && <CompaniesView />}
           {view === "payments" && <PaymentsView />}
@@ -4574,7 +4735,7 @@ function UsersView() {
   const [roleFilter, setRoleFilter] = useState<string>("all");
   const debouncedSearch = useDebouncedValue(search.trim(), 250);
 
-  const { data, isLoading, isError, refetch } = useAdminUsersQuery({
+  const { data, isLoading, isError, error, refetch } = useAdminUsersQuery({
     search: debouncedSearch || undefined,
     role: roleFilter === "all" ? undefined : roleFilter,
   });
@@ -4707,7 +4868,12 @@ function UsersView() {
           </div>
         ) : isError ? (
           <div className="p-8 text-center">
-            <p className="text-xs text-destructive">Failed to load platform users.</p>
+            <p className="text-xs text-destructive">
+              Failed to load platform users:{" "}
+              {error instanceof ApiClientError
+                ? `${error.message} (HTTP ${error.statusCode})`
+                : errorMessage(error, "Unknown request error")}
+            </p>
             <Button variant="outline" size="sm" onClick={() => refetch()} className="mt-2 text-xs">
               Retry
             </Button>
@@ -4905,13 +5071,37 @@ function CompaniesView() {
 
 function PaymentsView() {
   const { data: statsData } = useAdminStatsQuery();
+  const [page, setPage] = useState(1);
+  const {
+    data: paymentsData,
+    isLoading,
+    isError,
+    error,
+    isFetching,
+    refetch,
+  } = useAdminPaymentsQuery({ page, limit: 25 });
   const totalUsers = statsData?.kpis?.totalUsers ?? 0;
+  const payments = paymentsData?.payments ?? [];
+  const totalPages = paymentsData?.totalPages ?? 1;
+  const paidOnPage = payments.filter((payment) => payment.status === "paid").length;
+  const pendingOnPage = payments.filter((payment) => payment.status === "pending").length;
+  const statusStyles = {
+    paid: "bg-success/10 text-success",
+    pending: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
+    failed: "bg-destructive/10 text-destructive",
+  };
 
   return (
     <>
       <PageHeading
         title="Billing & Subscriptions"
-        subtitle="Gateway status, subscription tiers, and developer licensing."
+        subtitle="User payments and subscription transactions."
+        action={
+          <Button variant="outline" size="sm" onClick={() => void refetch()} disabled={isFetching}>
+            <RefreshCw className={cn("mr-2 size-3.5", isFetching && "animate-spin")} />
+            Refresh
+          </Button>
+        }
       />
       <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Stat
@@ -4920,20 +5110,140 @@ function PaymentsView() {
           delta="all tenants"
           icon={Users}
         />
-        <Stat label="Payment gateway" value="Chapa" delta="Test mode" icon={CreditCard} />
-        <Stat label="Billing frequency" value="Monthly" delta="ETB / USD" icon={CircleDollarSign} />
-        <Stat label="Gateway status" value="Active" delta="Webhooks enabled" icon={CheckCircle2} />
+        <Stat
+          label="Payment records"
+          value={(paymentsData?.total ?? 0).toLocaleString()}
+          delta="all transactions"
+          icon={CreditCard}
+        />
+        <Stat
+          label="Paid on this page"
+          value={paidOnPage.toString()}
+          delta="verified transactions"
+          icon={CheckCircle2}
+        />
+        <Stat
+          label="Pending on this page"
+          value={pendingOnPage.toString()}
+          delta="awaiting verification"
+          icon={CircleDollarSign}
+        />
       </div>
-      <div className="panel p-12 text-center">
-        <CreditCard className="mx-auto size-10 text-muted-foreground/40 mb-3" />
-        <h3 className="text-sm font-semibold text-foreground">
-          No billing transactions recorded yet
-        </h3>
-        <p className="mt-1 text-xs text-muted-foreground max-w-md mx-auto">
-          The Chapa payment gateway integration is configured in development mode. As users upgrade
-          from the Free tier to Pro or Enterprise plans, verified checkout sessions and invoices
-          will be listed here.
-        </p>
+      <div className="panel overflow-hidden">
+        <div className="flex items-center justify-between border-b border-border px-4 py-3">
+          <div>
+            <h2 className="text-sm font-semibold">Payment history</h2>
+            <p className="mt-0.5 text-[10px] text-muted-foreground">
+              {paymentsData?.total ?? 0} transaction{paymentsData?.total === 1 ? "" : "s"}
+            </p>
+          </div>
+        </div>
+        {isLoading ? (
+          <div className="flex items-center justify-center p-12 text-sm text-muted-foreground">
+            <LoaderCircle className="mr-2 size-4 animate-spin text-primary" />
+            Loading payments…
+          </div>
+        ) : isError ? (
+          <div className="p-8 text-center">
+            <p className="text-xs text-destructive">
+              Failed to load payments: {errorMessage(error, "Unknown request error")}
+            </p>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void refetch()}
+              className="mt-2 text-xs"
+            >
+              Retry
+            </Button>
+          </div>
+        ) : payments.length === 0 ? (
+          <div className="p-12 text-center">
+            <CreditCard className="mx-auto mb-3 size-10 text-muted-foreground/40" />
+            <h3 className="text-sm font-semibold text-foreground">No payment records yet</h3>
+            <p className="mx-auto mt-1 max-w-md text-xs text-muted-foreground">
+              Payment attempts will appear here, including pending, paid, and failed transactions.
+            </p>
+          </div>
+        ) : (
+          <>
+            <div className="overflow-x-auto">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Customer</th>
+                    <th>Plan</th>
+                    <th>Amount</th>
+                    <th>Status</th>
+                    <th>Transaction reference</th>
+                    <th>Date</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {payments.map((payment) => (
+                    <tr key={payment.id}>
+                      <td>
+                        <div className="min-w-36">
+                          <p className="text-xs font-medium">
+                            {payment.customerName || "Unknown user"}
+                          </p>
+                          <p className="text-[10px] text-muted-foreground">
+                            {payment.customerEmail || "Email unavailable"}
+                          </p>
+                        </div>
+                      </td>
+                      <td>
+                        <span className="code-chip capitalize">{payment.plan}</span>
+                      </td>
+                      <td className="whitespace-nowrap font-mono text-xs">
+                        {payment.amount.toLocaleString()} {payment.currency}
+                      </td>
+                      <td>
+                        <span
+                          className={cn(
+                            "rounded px-2 py-1 text-[10px] font-medium capitalize",
+                            statusStyles[payment.status],
+                          )}
+                        >
+                          {payment.status}
+                        </span>
+                      </td>
+                      <td className="max-w-48 truncate font-mono text-[10px]" title={payment.txRef}>
+                        {payment.txRef}
+                      </td>
+                      <td className="whitespace-nowrap text-[10px] text-muted-foreground">
+                        {new Date(payment.createdAt).toLocaleString()}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="flex items-center justify-between border-t border-border px-4 py-3">
+              <span className="text-[10px] text-muted-foreground">
+                Page {paymentsData?.page ?? page} of {totalPages}
+              </span>
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={page <= 1 || isFetching}
+                  onClick={() => setPage((current) => Math.max(current - 1, 1))}
+                >
+                  Previous
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={page >= totalPages || isFetching}
+                  onClick={() => setPage((current) => Math.min(current + 1, totalPages))}
+                >
+                  Next
+                </Button>
+              </div>
+            </div>
+          </>
+        )}
       </div>
     </>
   );
@@ -4979,26 +5289,59 @@ function HistoryView() {
     </>
   );
 }
-function Rules() {
+type RuleEditorItem = Pick<
+  CompanyRuleItem,
+  "_id" | "name" | "category" | "description" | "ruleText" | "severity" | "enabled"
+>;
+
+function Rules({ onNavigateToView }: { onNavigateToView: (view: View) => void }) {
   const user = useAuthStore((state) => state.user);
-  const canManageRules = user?.role === "company_admin" || user?.role === "platform_admin";
+  const isPersonalScope = user?.role !== "company_admin" && user?.role !== "platform_admin";
+  const subscriptionQuery = useSubscriptionQuery(user?.id);
+  const subscription = subscriptionQuery.data;
+  const personalRulesAllowed = Boolean(
+    subscription?.status === "active" &&
+    TIER_POLICIES[subscription.plan].personalRules &&
+    (!subscription.expiresAt || new Date(subscription.expiresAt).getTime() > Date.now()),
+  );
+  const canManageRules = isPersonalScope
+    ? personalRulesAllowed
+    : user?.role === "company_admin" || user?.role === "platform_admin";
 
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
-  const [editingRule, setEditingRule] = useState<CompanyRuleItem | null>(null);
+  const [editingRule, setEditingRule] = useState<RuleEditorItem | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const queryParams = categoryFilter !== "all" ? { category: categoryFilter } : undefined;
 
-  const {
-    data: rules = [],
-    isLoading,
-    isError,
-    error,
-    refetch,
-  } = useCompanyRulesQuery(categoryFilter !== "all" ? { category: categoryFilter } : undefined);
+  const companyRulesQuery = useCompanyRulesQuery(queryParams, !isPersonalScope);
+  const personalRulesQuery = usePersonalRulesQuery(
+    queryParams,
+    isPersonalScope && personalRulesAllowed,
+  );
+  const rules = useMemo<RuleEditorItem[]>(
+    () =>
+      isPersonalScope ? (personalRulesQuery.data ?? []) : (companyRulesQuery.data ?? []),
+    [companyRulesQuery.data, isPersonalScope, personalRulesQuery.data],
+  );
+  const isLoading = isPersonalScope
+    ? subscriptionQuery.isLoading || (personalRulesAllowed && personalRulesQuery.isLoading)
+    : companyRulesQuery.isLoading;
+  const isError = isPersonalScope ? personalRulesQuery.isError : companyRulesQuery.isError;
+  const error = isPersonalScope ? personalRulesQuery.error : companyRulesQuery.error;
+  const refetch = isPersonalScope ? personalRulesQuery.refetch : companyRulesQuery.refetch;
 
-  const toggleMutation = useToggleCompanyRuleMutation();
-  const deleteMutation = useDeleteCompanyRuleMutation();
+  const toggleCompanyRuleMutation = useToggleCompanyRuleMutation();
+  const deleteCompanyRuleMutation = useDeleteCompanyRuleMutation();
+  const togglePersonalRuleMutation = useTogglePersonalRuleMutation();
+  const deletePersonalRuleMutation = useDeletePersonalRuleMutation();
+  const togglePending = isPersonalScope
+    ? togglePersonalRuleMutation.isPending
+    : toggleCompanyRuleMutation.isPending;
+  const deletePending = isPersonalScope
+    ? deletePersonalRuleMutation.isPending
+    : deleteCompanyRuleMutation.isPending;
 
   const filteredRules = useMemo(() => {
     if (!searchQuery.trim()) return rules;
@@ -5016,15 +5359,19 @@ function Rules() {
     setModalOpen(true);
   };
 
-  const handleOpenEdit = (rule: CompanyRuleItem) => {
+  const handleOpenEdit = (rule: RuleEditorItem) => {
     setEditingRule(rule);
     setModalOpen(true);
   };
 
-  const handleToggle = async (rule: CompanyRuleItem) => {
+  const handleToggle = async (rule: RuleEditorItem) => {
     if (!canManageRules) return;
     try {
-      await toggleMutation.mutateAsync(rule._id);
+      if (isPersonalScope) {
+        await togglePersonalRuleMutation.mutateAsync(rule._id);
+      } else {
+        await toggleCompanyRuleMutation.mutateAsync(rule._id);
+      }
       toast.success(`Rule "${rule.name}" ${rule.enabled ? "disabled" : "enabled"}`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to toggle rule");
@@ -5034,7 +5381,11 @@ function Rules() {
   const handleDelete = async (id: string, name: string) => {
     if (!canManageRules) return;
     try {
-      await deleteMutation.mutateAsync(id);
+      if (isPersonalScope) {
+        await deletePersonalRuleMutation.mutateAsync(id);
+      } else {
+        await deleteCompanyRuleMutation.mutateAsync(id);
+      }
       setDeletingId(null);
       toast.success(`Rule "${name}" deleted`);
     } catch (err) {
@@ -5051,14 +5402,71 @@ function Rules() {
     { id: "custom", label: "Custom" },
   ];
 
+  if (isPersonalScope && subscriptionQuery.isLoading) {
+    return (
+      <>
+        <PageHeading title="Personal rules" subtitle="Checking your subscription access." />
+        <div className="panel flex items-center justify-center gap-2 p-10 text-sm text-muted-foreground">
+          <LoaderCircle className="size-4 animate-spin" />
+          Loading subscription…
+        </div>
+      </>
+    );
+  }
+
+  if (isPersonalScope && subscriptionQuery.isError) {
+    return (
+      <>
+        <PageHeading title="Personal rules" subtitle="Unable to verify your plan access." />
+        <div className="panel flex items-center justify-between p-4 text-sm text-destructive">
+          <span>
+            {subscriptionQuery.error instanceof Error
+              ? subscriptionQuery.error.message
+              : "Subscription access could not be verified."}
+          </span>
+          <Button variant="outline" size="sm" onClick={() => void subscriptionQuery.refetch()}>
+            Retry
+          </Button>
+        </div>
+      </>
+    );
+  }
+
+  if (isPersonalScope && !personalRulesAllowed) {
+    return (
+      <>
+        <PageHeading
+          title="Personal rules"
+          subtitle="Create private rules that are applied to your own code reviews."
+          action={
+            <Button onClick={() => onNavigateToView("billing")}>
+              <CreditCard className="size-4" />
+              View plans
+            </Button>
+          }
+        />
+        <div className="panel flex flex-col items-center p-10 text-center">
+          <ShieldCheck className="size-8 text-primary" />
+          <h2 className="mt-4 text-sm font-semibold">Pro or Enterprise required</h2>
+          <p className="mt-2 max-w-md text-xs text-muted-foreground">
+            Personal rules are available with an active Pro or Enterprise subscription. Your rules
+            stay private and only run on your reviews.
+          </p>
+        </div>
+      </>
+    );
+  }
+
   return (
     <>
       <PageHeading
-        title="Company rules"
+        title={isPersonalScope ? "Personal rules" : "Company rules"}
         subtitle={
-          canManageRules
-            ? "Enforce organization engineering standards and custom security policies across every review."
-            : "Engineering standards enforced across your organization's code reviews (read-only)."
+          isPersonalScope
+            ? "Create private source-text rules that run only against your own reviews."
+            : canManageRules
+              ? "Enforce organization engineering standards and custom security policies across every review."
+              : "Engineering standards enforced across your organization's code reviews (read-only)."
         }
         action={
           canManageRules ? (
@@ -5074,7 +5482,11 @@ function Rules() {
         <div className="mb-4 flex items-center justify-between rounded border border-destructive/30 bg-destructive/10 p-4 text-xs text-destructive">
           <div className="flex items-center gap-2">
             <AlertCircle className="size-4 shrink-0" />
-            <span>{error instanceof Error ? error.message : "Failed to load company rules."}</span>
+            <span>
+              {error instanceof Error
+                ? error.message
+                : `Failed to load ${isPersonalScope ? "personal" : "company"} rules.`}
+            </span>
           </div>
           <Button variant="outline" size="sm" onClick={() => refetch()}>
             Retry
@@ -5090,7 +5502,7 @@ function Rules() {
             <Input
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search rules by name, description, pattern…"
+              placeholder="Search rules by name, description, text…"
               className="pl-8"
             />
           </div>
@@ -5141,7 +5553,9 @@ function Rules() {
             <p className="mt-1 text-xs text-muted-foreground max-w-sm mx-auto">
               {searchQuery || categoryFilter !== "all"
                 ? "Try adjusting your search terms or category filter."
-                : "Add your team's first coding standard to automatically catch architectural flaws and security issues."}
+                : isPersonalScope
+                  ? "Add your first personal rule to apply it to future reviews."
+                  : "Add your team's first coding standard to automatically catch architectural flaws and security issues."}
             </p>
             {canManageRules && !searchQuery && categoryFilter === "all" && (
               <Button className="mt-5" onClick={handleOpenCreate}>
@@ -5162,7 +5576,7 @@ function Rules() {
               >
                 <Switch
                   checked={r.enabled}
-                  disabled={!canManageRules || toggleMutation.isPending}
+                  disabled={!canManageRules || togglePending}
                   onCheckedChange={() => handleToggle(r)}
                 />
 
@@ -5175,7 +5589,7 @@ function Rules() {
                   </div>
                   <p className="mt-1 text-xs text-muted-foreground line-clamp-2">{r.description}</p>
                   <p className="mt-1 font-mono text-[10px] text-primary/80 truncate max-w-lg">
-                    Pattern: {r.ruleText}
+                    {isPersonalScope ? "Text match:" : "Pattern:"} {r.ruleText}
                   </p>
                 </div>
 
@@ -5212,7 +5626,9 @@ function Rules() {
       {deletingId && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay/60 backdrop-blur-sm p-4">
           <div className="panel max-w-sm w-full p-5 space-y-4 border border-border shadow-xl">
-            <h3 className="text-sm font-semibold text-foreground">Delete company rule?</h3>
+            <h3 className="text-sm font-semibold text-foreground">
+              Delete {isPersonalScope ? "personal" : "company"} rule?
+            </h3>
             <p className="text-xs text-muted-foreground">
               Are you sure you want to delete this rule? It will no longer be applied during code
               reviews.
@@ -5222,7 +5638,7 @@ function Rules() {
                 variant="outline"
                 size="sm"
                 onClick={() => setDeletingId(null)}
-                disabled={deleteMutation.isPending}
+                disabled={deletePending}
               >
                 Cancel
               </Button>
@@ -5233,13 +5649,9 @@ function Rules() {
                   const rule = rules.find((r) => r._id === deletingId);
                   if (rule) handleDelete(rule._id, rule.name);
                 }}
-                disabled={deleteMutation.isPending}
+                disabled={deletePending}
               >
-                {deleteMutation.isPending ? (
-                  <LoaderCircle className="animate-spin size-3.5" />
-                ) : (
-                  "Delete"
-                )}
+                {deletePending ? <LoaderCircle className="animate-spin size-3.5" /> : "Delete"}
               </Button>
             </div>
           </div>
@@ -5250,6 +5662,7 @@ function Rules() {
       {modalOpen && (
         <RuleModal
           rule={editingRule}
+          isPersonal={isPersonalScope}
           onClose={() => {
             setModalOpen(false);
             setEditingRule(null);
@@ -5260,7 +5673,15 @@ function Rules() {
   );
 }
 
-function RuleModal({ rule, onClose }: { rule: CompanyRuleItem | null; onClose: () => void }) {
+function RuleModal({
+  rule,
+  isPersonal,
+  onClose,
+}: {
+  rule: RuleEditorItem | null;
+  isPersonal: boolean;
+  onClose: () => void;
+}) {
   const isEdit = Boolean(rule);
   const [name, setName] = useState(rule?.name || "");
   const [category, setCategory] = useState<CompanyRuleItem["category"]>(
@@ -5273,7 +5694,13 @@ function RuleModal({ rule, onClose }: { rule: CompanyRuleItem | null; onClose: (
 
   const createMutation = useCreateCompanyRuleMutation();
   const updateMutation = useUpdateCompanyRuleMutation();
-  const busy = createMutation.isPending || updateMutation.isPending;
+  const createPersonalMutation = useCreatePersonalRuleMutation();
+  const updatePersonalMutation = useUpdatePersonalRuleMutation();
+  const busy =
+    createMutation.isPending ||
+    updateMutation.isPending ||
+    createPersonalMutation.isPending ||
+    updatePersonalMutation.isPending;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -5298,25 +5725,32 @@ function RuleModal({ rule, onClose }: { rule: CompanyRuleItem | null; onClose: (
 
     try {
       if (isEdit && rule) {
-        await updateMutation.mutateAsync({
-          id: rule._id,
-          data: {
-            name: cleanName,
-            category,
-            severity,
-            ruleText: cleanText,
-            description: cleanDesc,
-          },
-        });
-        toast.success("Rule updated successfully");
-      } else {
-        await createMutation.mutateAsync({
+        const data = {
           name: cleanName,
           category,
           severity,
           ruleText: cleanText,
           description: cleanDesc,
-        });
+        };
+        if (isPersonal) {
+          await updatePersonalMutation.mutateAsync({ id: rule._id, data });
+        } else {
+          await updateMutation.mutateAsync({ id: rule._id, data });
+        }
+        toast.success("Rule updated successfully");
+      } else {
+        const data = {
+          name: cleanName,
+          category,
+          severity,
+          ruleText: cleanText,
+          description: cleanDesc,
+        };
+        if (isPersonal) {
+          await createPersonalMutation.mutateAsync(data);
+        } else {
+          await createMutation.mutateAsync(data);
+        }
         toast.success("Rule created successfully");
       }
       onClose();
@@ -5333,10 +5767,18 @@ function RuleModal({ rule, onClose }: { rule: CompanyRuleItem | null; onClose: (
         <div className="flex items-center justify-between border-b border-border pb-3">
           <div>
             <h3 className="text-base font-semibold text-foreground">
-              {isEdit ? "Edit company rule" : "Create new company rule"}
+              {isPersonal
+                ? isEdit
+                  ? "Edit personal rule"
+                  : "Create personal rule"
+                : isEdit
+                  ? "Edit company rule"
+                  : "Create new company rule"}
             </h3>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Enforce architectural patterns and security standards across code reviews.
+              {isPersonal
+                ? "This rule is private to you and matches literal source text in your reviews."
+                : "Enforce architectural patterns and security standards across code reviews."}
             </p>
           </div>
           <button
@@ -5441,7 +5883,7 @@ function RuleModal({ rule, onClose }: { rule: CompanyRuleItem | null; onClose: (
 
           <div>
             <label className="block text-xs font-medium text-foreground mb-1.5">
-              Rule text / pattern
+              {isPersonal ? "Literal source text to detect" : "Rule text / pattern"}
             </label>
             <Input
               required
@@ -5450,9 +5892,14 @@ function RuleModal({ rule, onClose }: { rule: CompanyRuleItem | null; onClose: (
                 setFormError(null);
                 setRuleText(e.target.value);
               }}
-              placeholder="e.g. query\(.*\) or regex pattern"
+              placeholder={isPersonal ? "e.g. console.log" : "e.g. query\\(.*\\) or regex pattern"}
               className="font-mono text-xs"
             />
+            {isPersonal && (
+              <p className="mt-1 text-[10px] text-muted-foreground">
+                The text is matched literally, not interpreted as a regular expression.
+              </p>
+            )}
           </div>
 
           <div>
@@ -6180,16 +6627,83 @@ function Field({ label, value }: { label: string; value: string }) {
     </label>
   );
 }
+
+function FeedbackView() {
+  const { data, isLoading, isError, error, refetch } = useAdminFeedbackQuery();
+  const feedback = data?.feedback ?? [];
+
+  return (
+    <>
+      <PageHeading title="User feedback" subtitle="Feedback submissions from ReviewX users." />
+      {isLoading ? (
+        <div className="panel flex items-center justify-center p-12 text-sm text-muted-foreground">
+          <LoaderCircle className="mr-2 size-4 animate-spin text-primary" />
+          Loading feedback…
+        </div>
+      ) : isError ? (
+        <div className="panel p-8 text-center">
+          <p className="text-xs text-destructive">
+            Failed to load feedback: {errorMessage(error, "Unknown request error")}
+          </p>
+          <Button variant="outline" size="sm" onClick={() => refetch()} className="mt-2 text-xs">
+            Retry
+          </Button>
+        </div>
+      ) : feedback.length === 0 ? (
+        <div className="panel p-12 text-center">
+          <MessageSquare className="mx-auto mb-3 size-10 text-muted-foreground/40" />
+          <h2 className="text-sm font-semibold">No feedback yet</h2>
+          <p className="mt-1 text-xs text-muted-foreground">
+            User feedback submissions will appear here.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {feedback.map((item) => (
+            <article key={item.id} className="panel p-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p className="text-sm font-medium">
+                    {item.userName || "Anonymous"}
+                    {item.email && (
+                      <span className="ml-2 text-xs font-normal text-muted-foreground">
+                        {item.email}
+                      </span>
+                    )}
+                  </p>
+                  <p className="mt-1 text-[10px] text-muted-foreground">
+                    {new Date(item.createdAt).toLocaleString()}
+                  </p>
+                </div>
+                <span className="rounded border border-border px-2 py-1 text-[10px] capitalize text-muted-foreground">
+                  {item.category}
+                </span>
+              </div>
+              <p className="mt-4 whitespace-pre-wrap break-words text-sm leading-6 text-foreground">
+                {item.message}
+              </p>
+            </article>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
 function Admin() {
   const setView = useReviewStore((state) => state.setView);
+  const { data: statsData, isLoading: isStatsLoading } = useAdminStatsQuery();
   const {
-    data: statsData,
-    isLoading: isStatsLoading,
-    isError: isStatsError,
-  } = useAdminStatsQuery();
+    data: activityData,
+    isLoading: isActivityLoading,
+    isError: isActivityError,
+  } = useAdminActivityQuery();
 
   const kpis = statsData?.kpis;
-  const systemEvents = statsData?.systemEvents || [];
+  const hasStatsActivity = Array.isArray(statsData?.systemEvents);
+  const systemEvents = activityData?.events ?? statsData?.systemEvents ?? [];
+  const isActivityFeedLoading = isActivityLoading && !hasStatsActivity;
+  const isActivityFeedError = isActivityError && !hasStatsActivity;
   const activityTrend = statsData?.activityTrend || [
     { month: "May", count: 0, completed: 0 },
     { month: "Jun", count: 0, completed: 0 },
@@ -6419,12 +6933,12 @@ function Admin() {
             </span>
           </div>
           <div className="divide-y divide-border">
-            {isStatsLoading ? (
+            {isActivityFeedLoading ? (
               <div className="flex items-center justify-center p-8 text-xs text-muted-foreground">
                 <LoaderCircle className="mr-2 size-3.5 animate-spin text-primary" />
                 Loading recent activity…
               </div>
-            ) : isStatsError ? (
+            ) : isActivityFeedError ? (
               <div className="p-6 text-center text-xs text-destructive">
                 Failed to load system activity.
               </div>

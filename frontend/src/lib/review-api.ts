@@ -54,6 +54,7 @@ export const TIER_POLICIES: Record<
     advancedAnalysis: boolean;
     githubIntegration: boolean;
     companyRules: boolean;
+    personalRules: boolean;
     scheduledReviews: boolean;
     htmlReport: boolean;
     pdfReport: boolean;
@@ -70,6 +71,7 @@ export const TIER_POLICIES: Record<
     advancedAnalysis: false,
     githubIntegration: false,
     companyRules: false,
+    personalRules: false,
     scheduledReviews: false,
     htmlReport: false,
     pdfReport: false,
@@ -85,6 +87,7 @@ export const TIER_POLICIES: Record<
     advancedAnalysis: true,
     githubIntegration: false,
     companyRules: false,
+    personalRules: true,
     scheduledReviews: false,
     htmlReport: true,
     pdfReport: false,
@@ -100,6 +103,7 @@ export const TIER_POLICIES: Record<
     advancedAnalysis: true,
     githubIntegration: true,
     companyRules: true,
+    personalRules: true,
     scheduledReviews: true,
     htmlReport: true,
     pdfReport: true,
@@ -204,6 +208,20 @@ export type ReviewDetails = {
   findings: ReviewFinding[];
   score: ReviewScore | null;
   aiAnalysis?: AiAnalysisRecord[];
+};
+
+export type ReviewFindingSearchResult = {
+  id: string;
+  reviewId: string;
+  reviewName: string;
+  title: string;
+  description?: string;
+  ruleId?: string;
+  severity?: string;
+  category?: string;
+  status?: string;
+  filePath?: string;
+  lineStart?: number | null;
 };
 
 export type ReviewReport = {
@@ -565,6 +583,28 @@ export function useSubscriptionQuery(
 
 export async function getReview(reviewId: string): Promise<ReviewDetails> {
   return apiFetch<ReviewDetails>(`/reviews/${encodeURIComponent(reviewId)}`);
+}
+
+export async function searchReviewFindings(
+  queryText: string,
+  limit = 10,
+): Promise<{ results: ReviewFindingSearchResult[]; total: number }> {
+  const query = new URLSearchParams({
+    q: queryText,
+    limit: String(limit),
+  });
+  return apiFetch<{ results: ReviewFindingSearchResult[]; total: number }>(
+    `/reviews/findings/search?${query.toString()}`,
+  );
+}
+
+export function useReviewFindingsSearchQuery(query: string) {
+  return useQuery({
+    queryKey: ["review-finding-search", query],
+    queryFn: () => searchReviewFindings(query),
+    enabled: query.trim().length >= 2,
+    staleTime: 30_000,
+  });
 }
 
 export async function listProjects(limit = 50, skip = 0): Promise<ProjectRecord[]> {

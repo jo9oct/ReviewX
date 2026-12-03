@@ -16,14 +16,18 @@ export function FeedbackWidget() {
     event.preventDefault();
     setBusy(true);
     try {
-      await submitFeedback({
+      const response = await submitFeedback({
         category,
         email: email.trim() || undefined,
         message: message.trim(),
       });
       setSubmitted(true);
       setMessage("");
-      toast.success("Thank you. Your feedback has been sent.");
+      if (response.emailNotificationSent === false) {
+        toast.warning(response.message);
+      } else {
+        toast.success(response.message);
+      }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Unable to send feedback.");
     } finally {

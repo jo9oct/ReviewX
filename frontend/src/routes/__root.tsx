@@ -175,15 +175,19 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
-  const isAuthenticated = useAuthStore(
-    (state) => state.status === "authenticated" && state.user !== null,
+  const showFeedbackWidget = useAuthStore(
+    (state) =>
+      state.status === "authenticated" &&
+      state.user !== null &&
+      state.user.role !== "platform_admin" &&
+      state.user.role !== "platform",
   );
 
   return (
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <Outlet />
-      {isAuthenticated && <FeedbackWidget />}
+      {showFeedbackWidget && <FeedbackWidget />}
       <Toaster />
     </QueryClientProvider>
   );

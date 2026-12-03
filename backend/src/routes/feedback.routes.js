@@ -1,6 +1,7 @@
 import express from "express";
 import rateLimit from "express-rate-limit";
 import { submitFeedback } from "../controllers/feedback.controller.js";
+import { optionalAuthenticate } from "../middleware/authenticate.js";
 
 const router = express.Router();
 
@@ -16,6 +17,6 @@ const feedbackLimiter = rateLimit({
   skip: () => process.env.NODE_ENV === "test",
 });
 
-router.post("/", feedbackLimiter, submitFeedback);
+router.post("/", feedbackLimiter, optionalAuthenticate, submitFeedback);
 
 export default router;

@@ -14,11 +14,35 @@ export type View =
   | "billing"
   | "profile"
   | "admin"
+  | "feedback"
   | "users"
   | "companies"
   | "payments"
   | "integrations"
   | "schedules";
+
+const viewNames = new Set<string>([
+  "new",
+  "result",
+  "finding",
+  "dashboard",
+  "history",
+  "rules",
+  "company",
+  "billing",
+  "profile",
+  "admin",
+  "feedback",
+  "users",
+  "companies",
+  "payments",
+  "integrations",
+  "schedules",
+]);
+
+export function isView(value: unknown): value is View {
+  return typeof value === "string" && viewNames.has(value);
+}
 
 export type Role = "member" | "company" | "platform";
 

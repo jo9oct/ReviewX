@@ -8,6 +8,7 @@ import {
   createReview,
   getReview,
   getAllReviews,
+  searchFindings,
 } from '../controllers/review.controller.js';
 
 import {
@@ -56,6 +57,13 @@ router.get(
   authenticate,
   accessMiddleware(),
   getAllReviews,
+);
+
+router.get(
+  '/findings/search',
+  authenticate,
+  accessMiddleware(),
+  searchFindings,
 );
 
 router.get(

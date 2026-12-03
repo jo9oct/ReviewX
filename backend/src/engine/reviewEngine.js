@@ -123,6 +123,49 @@ const evaluateCompanyRules =
     });
   };
 
+const evaluatePersonalRules = ({
+  files,
+  analysisByFile,
+  rules,
+}) => {
+  if (!Array.isArray(rules) || rules.length === 0) {
+    return [];
+  }
+
+  const registry = {
+    list: ({ language, enabledOnly = true } = {}) =>
+      rules
+        .filter((rule) => !enabledOnly || rule.enabled !== false)
+        .map((rule) => ({
+          id: String(rule._id || rule.id),
+          name: rule.name,
+          description: rule.description,
+          category: rule.category === "custom" ? "quality" : rule.category,
+          severity: rule.severity,
+          confidence: "medium",
+          languages: [language],
+          enabled: rule.enabled !== false,
+          matcher: {
+            type: "text",
+            pattern: rule.ruleText,
+            flags: "gu",
+          },
+          remediation: null,
+        })),
+  };
+  const engine = new CompanyRuleEngine(registry);
+
+  return engine.evaluate({ files, analysisByFile }).map((violation) => ({
+    ...violation,
+    ruleId: violation.ruleId.replace(/^company\./, "personal."),
+    metadata: {
+      ...violation.metadata,
+      companyRule: false,
+      personalRule: true,
+    },
+  }));
+};
+
 const normalizeOptions =
   (options) => ({
     ...DEFAULT_OPTIONS,
@@ -187,6 +230,7 @@ const reviewEngine = {
     reviewId = null,
     projectId = null,
     companyRules = [],
+    personalRules = [],
     options = DEFAULT_OPTIONS,
     access = null,
   }) {
@@ -258,6 +302,12 @@ const reviewEngine = {
         access,
       });
 
+    const evaluatedPersonalRules = evaluatePersonalRules({
+      files,
+      analysisByFile,
+      rules: personalRules,
+    });
+
     const suppliedCompanyRules =
       Array.isArray(companyRules)
         ? companyRules
@@ -265,6 +315,7 @@ const reviewEngine = {
 
     const combinedCompanyRules = [
       ...evaluatedCompanyRules,
+      ...evaluatedPersonalRules,
       ...suppliedCompanyRules,
     ];
 

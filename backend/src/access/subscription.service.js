@@ -20,6 +20,7 @@ const TIER_POLICIES = Object.freeze({
 
     githubIntegration: false,
     companyRules: false,
+    personalRules: false,
     scheduledReviews: false,
 
     htmlReport: false,
@@ -41,6 +42,7 @@ const TIER_POLICIES = Object.freeze({
 
     githubIntegration: false,
     companyRules: false,
+    personalRules: true,
     scheduledReviews: false,
 
     htmlReport: true,
@@ -62,6 +64,7 @@ const TIER_POLICIES = Object.freeze({
 
     githubIntegration: true,
     companyRules: true,
+    personalRules: true,
     scheduledReviews: true,
 
     htmlReport: true,

@@ -10,7 +10,10 @@ router.use(authenticate);
 router.use(authorize("platform_admin"));
 
 router.get("/stats", adminCtrl.getStats);
+router.get("/activity", adminCtrl.listActivity);
 router.get("/companies", adminCtrl.listCompanies);
+router.get("/feedback", adminCtrl.listFeedback);
+router.get("/payments", adminCtrl.listPayments);
 router.get("/users", adminCtrl.listUsers);
 router.patch("/users/:id/role", adminCtrl.updateUserRole);
 router.patch("/users/:id/status", adminCtrl.toggleUserStatus);

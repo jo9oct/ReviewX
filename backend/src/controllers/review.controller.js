@@ -3,6 +3,7 @@
 import {
   createReviewResponse,
   getReviewResponse,
+  searchReviewFindings as searchReviewFindingsService,
 } from '../services/review.service.js';
 
 import {
@@ -123,8 +124,35 @@ const getAllReviews = async (
   }
 };
 
+const searchFindings = async (
+  req,
+  res,
+  next,
+) => {
+  try {
+    const result = await searchReviewFindingsService(
+      req.user.id,
+      req.query.q,
+      req.query.limit,
+    );
+
+    return res.status(200).json(
+      createResponse({
+        success: true,
+        data: result,
+        meta: {
+          requestId: req.requestId,
+        },
+      }),
+    );
+  } catch (error) {
+    return next(error);
+  }
+};
+
 export {
   createReview,
   getReview,
   getAllReviews,
+  searchFindings,
 };
